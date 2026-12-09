@@ -1,0 +1,9 @@
+/proof/
+/build/
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+/paper_manuscript_ru.pdf

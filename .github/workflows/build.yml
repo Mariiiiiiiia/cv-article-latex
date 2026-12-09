@@ -1,0 +1,32 @@
+name: Build article PDF
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  latex:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: wtfjoke/setup-tectonic@v4
+        with:
+          tectonic-version: "0.17.0"
+
+      - name: Build article
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+          tectonic -o build paper_manuscript_ru.tex
+
+      - name: Upload article PDF
+        uses: actions/upload-artifact@v7
+        with:
+          path: build/paper_manuscript_ru.pdf
+          if-no-files-found: error
+          archive: false

@@ -1,17 +1,17 @@
 # Контроль средств индивидуальной защиты на строительных видеозаписях
 
-- [paper_manuscript_ru.tex](paper_manuscript_ru.tex) — текст статьи, таблицы и список литературы.
+- [article.tex](article.tex) — текст статьи, таблицы и список литературы.
 - [figures/](figures/) — рисунки, на которые ссылается статья.
 
 ## Сборка PDF
 
 Статья использует двухколоночный [шаблон НИТУ «МИСиС»](https://github.com/sadekovlar/misis-article-latex) и класс `misisarticle.cls`. Класс распространяется по лицензии LPPL 1.3c, см. `LICENSE`.
 
-Из корня проекта выполните `make article` с установленным Tectonic. PDF появится в `build/paper_manuscript_ru.pdf`. Для прямой сборки можно выполнить `tectonic paper_manuscript_ru.tex`.
+Из корня проекта выполните `make article` с установленным Tectonic. PDF появится в `build/article.pdf`. Для прямой сборки можно выполнить `tectonic article.tex`.
 
-GitHub Actions собирает PDF при каждом пуше и обновлении pull request. Файл `paper_manuscript_ru.pdf` доступен в разделе **Artifacts** выбранного запуска **Build article PDF**.
+GitHub Actions собирает PDF при каждом пуше и обновлении pull request. Файл `article.pdf` доступен в разделе **Artifacts** выбранного запуска **Build article PDF**.
 
-Для Overleaf загрузите `paper_manuscript_ru.tex`, `misisarticle.cls` и папку `figures/`. В качестве основного файла выберите `paper_manuscript_ru.tex`, компилятор — XeLaTeX.
+Для Overleaf загрузите `article.tex`, `misisarticle.cls` и папку `figures/`. В качестве основного файла выберите `article.tex`, компилятор — XeLaTeX.
 
 ## Рисунок в обзоре литературы
 

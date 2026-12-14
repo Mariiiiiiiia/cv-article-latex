@@ -3,7 +3,7 @@ LATEXFLAGS ?=
 
 .PHONY: article
 article: | build
-	$(LATEX) $(LATEXFLAGS) -o build paper_manuscript_ru.tex
+	$(LATEX) $(LATEXFLAGS) -o build article.tex
 
 build:
 	mkdir build

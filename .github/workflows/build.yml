@@ -22,11 +22,11 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path build | Out-Null
-          tectonic -o build paper_manuscript_ru.tex
+          tectonic -o build article.tex
 
       - name: Upload article PDF
         uses: actions/upload-artifact@v7
         with:
-          path: build/paper_manuscript_ru.pdf
+          path: build/article.pdf
           if-no-files-found: error
           archive: false

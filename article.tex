@@ -10,12 +10,17 @@
 \newcommand{\closearticleobject}{\end{minipage}\par\addvspace{\intextsep}}
 \renewenvironment{table}{\beginarticleobject{table}}{\closearticleobject}
 \renewenvironment{figure}{\beginarticleobject{figure}}{\closearticleobject}
+\newcommand{\citerange}[3][]{%
+  \begingroup
+  \renewcommand{\@cite}[2]{##1}%
+  [\cite{#2}#1-\cite{#3}]%
+  \endgroup
+}
 \makeatother
 
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \setcounter{dbltopnumber}{2}
 \renewcommand{\dbltopfraction}{0.88}
-\renewcommand{\thetable}{\arabic{table}}
 \makeatletter
 \renewcommand{\@authorcolumns}{%
   \noindent
@@ -34,7 +39,7 @@
 \misisauthor{Мария Бородкина}{кафедра инженерной кибернетики НИТУ «МИСиС»}{}{}
 
 \setabstract{В работе разработана и оценена система автоматического контроля касок, сигнальных жилетов и перчаток по видеозаписям со стационарных камер на строительных площадках. Для покадровой детекции средств индивидуальной защиты (СИЗ) обучены свёрточные детекторы объектов семейства YOLO11 на наборах SH17 и Construction-PPE. При обработке видео система сопоставляет обнаруженные предметы с областями тела конкретного работника, учитывает видимость этих областей и объединяет результаты по последовательным кадрам. Для каждого предмета система определяет, надет ли он, отсутствует или его не видно. Для сравнения способов постобработки использовались один и тот же обученный детектор и одна модель оценки позы.\par На тестовой выборке вручную размечено 66 эпизодов отсутствия СИЗ длительностью не менее пяти кадров подряд. Система подаёт тревогу на пятом подряд кадре с признаком отсутствия предмета. Тревога считается ложной, если за всё время её действия отсутствие этого предмета у того же работника ни разу не отмечено в разметке.\par Экспоненциальное сглаживание сократило число ложных тревог со 136 до 61 (на 55\%) по сравнению с покадровой детекцией. Ансамбль из трёх сигналов сократил число ложных тревог ещё на 3,3\%. При прямом включении в скрытую марковскую модель оценок классификатора, обученного на признаках, извлечённых из фрагментов фотографий моделью DINOv2 (архитектура на основе визуального трансформера), система сигнализировала об отсутствии СИЗ хотя бы на одном кадре только в 25 из 66 размеченных эпизодов.}
-\setkeywords{компьютерное зрение, автоматический контроль СИЗ, охрана труда в строительстве, пространственно-временная постобработка, многообъектный трекинг, воздержание от решения, доменный сдвиг.}
+\setkeywords{компьютерное зрение, автоматический контроль СИЗ, охрана труда в строительстве, пространственно-временная постобработка, воздержание от решения.}
 
 \begin{document}
 \raggedbottom
@@ -47,15 +52,15 @@ The test data contained 66 manually annotated instances of missing PPE lasting a
 
 Exponential smoothing reduced false alarms from 136 to 61 (by 55\%) compared with frame-by-frame detection. The three-signal ensemble reduced the number of false alarms by a further 3.3\%. When the scores from a classifier trained on features extracted from image crops by DINOv2 (a vision transformer architecture) were fed directly into a hidden Markov model, the system indicated missing PPE in at least one frame in only 25 of the 66 annotated instances.
 
-\textbf{Keywords —} computer vision, PPE compliance monitoring, construction safety, spatiotemporal post-processing, multi-object tracking, abstention, domain shift.
+\textbf{Keywords —} computer vision, PPE compliance monitoring, construction safety, spatiotemporal post-processing, abstention.
 \end{english}
 
 \section{Введение}
 
-Строительная отрасль стабильно входит в число наиболее травмоопасных секторов экономики, в связи с чем автоматизация контроля соблюдения требований охраны труда и ношения средств индивидуальной защиты (СИЗ) представляет собой актуальную прикладную и научную задачу \cite{nath2020,yuryev2025}. Современные одноэтапные свёрточные детекторы объектов семейства YOLO позволяют в режиме реального времени локализовать на изображении работников, защитные каски, сигнальные жилеты и перчатки \cite{kulakova2024,yolov5_isp,ahmad2024}. Тем не менее перенос таких моделей с наборов статичных изображений в реальные системы видеонаблюдения строительных площадок выявляет ряд системных ограничений.
+По данным Росстата, в 2024 году из-за несчастных случаев на производстве в России погибли 1~036 человек, из них 184 — в строительной отрасли (около 18\%) \cite{rosstat2025}. Автоматизация контроля соблюдения требований охраны труда, в том числе ношения средств индивидуальной защиты (СИЗ), помогает выявлять нарушения на строительных площадках и представляет собой актуальную прикладную и научную задачу \citerange{nath2020}{yuryev2025}. Современные одноэтапные свёрточные детекторы объектов семейства YOLO позволяют в режиме реального времени локализовать на изображении работников, защитные каски, сигнальные жилеты и перчатки \citerange[\nocite{yolov5_isp}]{kulakova2024}{ahmad2024}. Тем не менее перенос таких моделей с наборов статичных изображений в реальные системы видеонаблюдения строительных площадок выявляет ряд системных ограничений.
 
 \begin{enumerate}
-\item \textbf{Нестабильность покадровой детекции.} Кратковременный поворот головы рабочего, активное движение или мимолётное перекрытие элементами строительных лесов приводят к эпизодическому исчезновению детекции СИЗ и генерации серий ложных тревог. В условиях эксплуатации избыточный поток ложных срабатываний вызывает «усталость от тревог» (\textit{alarm fatigue}) у диспетчеров и фактический отказ от использования системы.
+\item \textbf{Нестабильность покадровой детекции.} При повороте головы работником, движении или перекрытии части тела элементами строительных лесов детектор может пропустить надетый предмет СИЗ. Если такие пропуски повторяются на нескольких кадрах подряд, система может подать ложную тревогу.
 \item \textbf{Ограничения бинарного решения.} Большинство существующих решений формулирует задачу в бинарной постановке («СИЗ надето / СИЗ отсутствует»), не различая реальное нарушение и ситуацию, когда соответствующая часть тела не наблюдается камерой (перекрыта или вышла за границы кадра).
 \item \textbf{Перенос с фотографий на видео.} Модели, обученные на статичных фотографиях крупного плана, испытывают значительный доменный сдвиг при работе со статичными камерами общего плана, особенно при детекции мелких объектов, таких как рабочие перчатки.
 \end{enumerate}
@@ -80,7 +85,7 @@ Exponential smoothing reduced false alarms from 136 to 61 (by 55\%) compared wit
 
 \begin{figure}
 \centering
-\includegraphics[width=0.93\linewidth,height=0.255\textheight,keepaspectratio]{figures/fig_literature_tracking.png}
+\includegraphics[width=0.93\linewidth,height=0.309\textheight,keepaspectratio]{figures/fig_literature_tracking.png}
 \caption{Отслеживание одного работника при перекрытии. На кадрах (a–c) показан результат работы алгоритма DeepSORT, на кадрах (d–e) — алгоритма StrongSORT \cite{li2023}.}
 \label{fig:literature_tracking}
 \end{figure}
@@ -131,14 +136,14 @@ Exponential smoothing reduced false alarms from 136 to 61 (by 55\%) compared wit
 
 Для проверки постобработки в реалистичных условиях собрано 8 видеоклипов со строительных площадок с открытыми лицензиями (рис.~\ref{fig:dataset}). Ключевыми критериями отбора являлись строгая статичность камеры (имитация стационарного видеонаблюдения или установки на штативе/кране), общий или средний план и разнообразие сцен (дневное и ночное освещение, работа на высоте, леса, бетонирование, кирпичная кладка, траншейные работы). Все клипы приведены к единому формату 1280 × 720, 25 кадр/с.
 
-Разметка выполнена вручную в средстве разметки изображений и видео CVAT (формат \textit{CVAT for video 1.1}). Для каждого из 47 треков рабочих на каждом кадре указаны атрибуты «каска», «жилет», «перчатки» со значениями «надето», «отсутствует» и «не видно». Каждый клип целиком включался в одну выборку, поэтому кадры одной записи не использовались одновременно для настройки и тестирования. В настроечную выборку вошли шесть клипов с 14 треками работников, а в тестовую — два клипа с 33 треками и 66 размеченными эпизодами нарушения (табл.~\ref{tab:clips}).
+Разметка выполнена вручную в средстве разметки изображений и видео и экспортирована в формате XML. Для каждого из 47 треков рабочих на каждом кадре указаны атрибуты «каска», «жилет», «перчатки» со значениями «надето», «отсутствует» и «не видно». Каждый клип целиком включался в одну выборку, поэтому кадры одной записи не использовались одновременно для настройки и тестирования. В настроечную выборку вошли шесть клипов с 14 треками работников, а в тестовую — два клипа с 33 треками и 66 размеченными эпизодами нарушения (табл.~\ref{tab:clips}).
 
 \begin{figure}
 \centering
-\shortstack{\includegraphics[viewport=6.84bp 174.96bp 231.48bp 301.68bp,clip,width=0.33\linewidth]{figures/fig1_dataset_grid.png}\\[-1pt]\footnotesize 1}\hspace{0.06\linewidth}\shortstack{\includegraphics[viewport=238.68bp 174.96bp 463.68bp 301.68bp,clip,width=0.33\linewidth]{figures/fig1_dataset_grid.png}\\[-1pt]\footnotesize 2}\par
-\shortstack{\includegraphics[viewport=470.88bp 174.96bp 695.52bp 301.68bp,clip,width=0.33\linewidth]{figures/fig1_dataset_grid.png}\\[-1pt]\footnotesize 3}\hspace{0.06\linewidth}\shortstack{\includegraphics[viewport=702.72bp 174.96bp 927.72bp 301.68bp,clip,width=0.33\linewidth]{figures/fig1_dataset_grid.png}\\[-1pt]\footnotesize 4}\par
-\shortstack{\includegraphics[viewport=6.84bp 6.84bp 231.48bp 133.56bp,clip,width=0.33\linewidth]{figures/fig1_dataset_grid.png}\\[-1pt]\footnotesize 5}\hspace{0.06\linewidth}\shortstack{\includegraphics[viewport=238.68bp 6.84bp 463.68bp 133.56bp,clip,width=0.33\linewidth]{figures/fig1_dataset_grid.png}\\[-1pt]\footnotesize 6}\par
-\shortstack{\includegraphics[viewport=470.88bp 6.84bp 695.52bp 133.56bp,clip,width=0.33\linewidth]{figures/fig1_dataset_grid.png}\\[-1pt]\footnotesize 7}\hspace{0.06\linewidth}\shortstack{\includegraphics[viewport=702.72bp 6.84bp 927.72bp 133.56bp,clip,width=0.33\linewidth]{figures/fig1_dataset_grid.png}\\[-1pt]\footnotesize 8}\par
+\shortstack{\includegraphics[viewport=6.84bp 174.96bp 231.48bp 301.68bp,clip,width=0.402\linewidth]{figures/fig1_dataset_grid.png}\\[-1pt]\footnotesize 1}\hspace{0.06\linewidth}\shortstack{\includegraphics[viewport=238.68bp 174.96bp 463.68bp 301.68bp,clip,width=0.402\linewidth]{figures/fig1_dataset_grid.png}\\[-1pt]\footnotesize 2}\par
+\shortstack{\includegraphics[viewport=470.88bp 174.96bp 695.52bp 301.68bp,clip,width=0.402\linewidth]{figures/fig1_dataset_grid.png}\\[-1pt]\footnotesize 3}\hspace{0.06\linewidth}\shortstack{\includegraphics[viewport=702.72bp 174.96bp 927.72bp 301.68bp,clip,width=0.402\linewidth]{figures/fig1_dataset_grid.png}\\[-1pt]\footnotesize 4}\par
+\shortstack{\includegraphics[viewport=6.84bp 6.84bp 231.48bp 133.56bp,clip,width=0.402\linewidth]{figures/fig1_dataset_grid.png}\\[-1pt]\footnotesize 5}\hspace{0.06\linewidth}\shortstack{\includegraphics[viewport=238.68bp 6.84bp 463.68bp 133.56bp,clip,width=0.402\linewidth]{figures/fig1_dataset_grid.png}\\[-1pt]\footnotesize 6}\par
+\shortstack{\includegraphics[viewport=470.88bp 6.84bp 695.52bp 133.56bp,clip,width=0.402\linewidth]{figures/fig1_dataset_grid.png}\\[-1pt]\footnotesize 7}\hspace{0.06\linewidth}\shortstack{\includegraphics[viewport=702.72bp 6.84bp 927.72bp 133.56bp,clip,width=0.402\linewidth]{figures/fig1_dataset_grid.png}\\[-1pt]\footnotesize 8}\par
 \caption{Примеры кадров из собранного видеодатасета статичных строительных камер. Клипы 1–6 относятся к настроечной выборке, клипы 7 и 8 — к тестовой.}
 \label{fig:dataset}
 \end{figure}
@@ -205,7 +210,7 @@ Construction-\allowbreak PPE \cite{construction_ppe} & 1~132 & 143 & 141 & 11 к
 \end{tabular}
 \end{table}
 
-В датасете SH17 \cite{sh17_dataset} размечены, например, каски, перчатки, головы и кисти рук, а в Construction-PPE отдельно обозначены такие состояния, как «без каски» и «без перчаток». Классы наличия и отсутствия экипировки представлены неравномерно. В обучающей выборке датасета Construction-PPE было 1~146 объектов класса «перчатки» и только 442 объекта «без перчаток». В связи с этим для данного датасета проверялось, помогает ли усиленная аугментация распознавать редкие классы. Базовая аугментация включала случайное изменение цвета и яркости в цветовом пространстве HSV, сдвиги, масштабирование, горизонтальное отражение и объединение нескольких изображений в одно (Mosaic). При усиленной аугментации были добавлены случайные повороты до 5°, увеличены допустимые сдвиги и диапазон случайного масштабирования, а также расширен диапазон изменения яркости. Смешивание обучающих изображений (MixUp) применялось с вероятностью 15\%. Также был проведён эксперимент, в котором изображения с классами отсутствия СИЗ предъявлялись втрое чаще, а вес ошибки классификации был увеличен.
+В датасете SH17 \cite{sh17_dataset} размечены, например, каски, перчатки, головы и кисти рук, а в Construction-PPE отдельно обозначены такие состояния, как «без каски» и «без перчаток». Классы наличия и отсутствия экипировки представлены неравномерно. В обучающей выборке датасета Construction-PPE было 1~146 объектов класса «перчатки» и только 442 объекта «без перчаток». В связи с этим для данного датасета проверялось, помогает ли усиленная аугментация распознавать редкие классы. При базовой аугментации случайно изменяли цветовой тон, насыщенность и яркость изображений, а также применяли сдвиг, масштабирование, горизонтальное отражение и компоновку нескольких изображений в одно. При усиленной аугментации были добавлены случайные повороты до 5°, увеличены допустимые сдвиги и диапазон случайного масштабирования, а также расширен диапазон изменения яркости. Смешивание обучающих изображений применялось с вероятностью 15\%. Также был проведён эксперимент, в котором изображения с классами отсутствия СИЗ предъявлялись втрое чаще, а вес ошибки классификации был увеличен.
 
 \textbf{Эксперименты по обучению.} В этом подразделе рассмотрены семь запусков обучения (табл.~\ref{tab:training_runs}). В начальном запуске с использованием набора данных Construction-PPE использовались веса предварительного обучения на датасете COCO (Common Objects in Context, набор изображений повседневных сцен с размеченными объектами) \cite{lin2014coco}.
 
@@ -309,7 +314,7 @@ Construction-\allowbreak PPE \cite{construction_ppe} & 1~132 & 143 & 141 & 11 к
 
 При обработке видео с частотой 25 кадр/с методы сравнивались на одних и тех же сохранённых предсказаниях детектора и последовательностях кадров с отслеживаемыми работниками. Частота ложных тревог рассчитывалась на 1~000 кадров наблюдения за работниками. Если на одном кадре отслеживались три работника, в знаменателе учитывались три наблюдения.
 
-При экспоненциальном сглаживании частота ложных тревог снизилась примерно на 55\% относительно покадрового детектора, а при голосовании — на 57\% (табл.~\ref{tab:real_test}). Покадровая полнота при этом составила 94,2\% и 95,1\% соответственно. При добавлении учёта видимости каски доля кадров, на которых система воздержалась от решения при закрытой области головы, выросла с 19,0\% до 42,7\%.
+При экспоненциальном сглаживании частота ложных тревог снизилась примерно на 55\% относительно покадрового детектора, а при голосовании — на 57\% (табл.~\ref{tab:real_test}). Покадровая полнота при этом выросла у обоих методов. При добавлении учёта видимости каски доля кадров, на которых система воздержалась от решения при закрытой области головы, выросла.
 
 \begin{table}
 \centering
@@ -332,6 +337,12 @@ Construction-\allowbreak PPE \cite{construction_ppe} & 1~132 & 143 & 141 & 11 к
 Голосование нескольких фильтров & 5,75 & 76,8\% & 95,1\% \\
 \addlinespace[5pt]
 Скрытая марковская модель с оценками классификатора на основе визуальных признаков DINOv2 & 0,68 & 99,0\% & 19,0\% \\
+\midrule
+\multicolumn{4}{L{0.89\linewidth}}{\textbf{Доля кадров с воздержанием от решения при закрытой области головы}} \\
+\addlinespace[3pt]
+\multicolumn{3}{L{0.72\linewidth}}{Экспоненциальное сглаживание} & 19,0\% \\
+\addlinespace[3pt]
+\multicolumn{3}{L{0.72\linewidth}}{Экспоненциальное сглаживание с учётом видимости каски} & 42,7\% \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -360,7 +371,7 @@ Construction-\allowbreak PPE \cite{construction_ppe} & 1~132 & 143 & 141 & 11 к
 \includegraphics[width=\linewidth]{figures/fig5_pipeline_walk.png}\par
 (б) Двое работников в ограждённом проходе
 \end{minipage}
-\caption{Примеры работы системы. Метки \texttt{hel}, \texttt{ves} и \texttt{glo} обозначают каску, жилет и перчатки соответственно.}
+\caption{Примеры определения состояния касок, сигнальных жилетов и перчаток на строительных видеозаписях.}
 \label{fig:working_pipeline}
 \end{figure}
 
@@ -406,8 +417,11 @@ Construction-\allowbreak PPE \cite{construction_ppe} & 1~132 & 143 & 141 & 11 к
 \renewcommand{\refname}{Литература}
 \begin{thebibliography}{99}
 
+\bibitem{rosstat2025}
+Российский статистический ежегодник. 2025 / Федеральная служба государственной статистики. – Москва : Росстат, 2025. – С. 136–137, табл. 5.41–5.42. – URL: \url{https://rosstat.gov.ru/storage/mediabank/Ejegodnik_2025.pdf#page=137} (дата обращения: 17.12.2026).
+
 \bibitem{nath2020}
-Nath N. D., Behzadan A. H., Paal S. G. Deep learning for site safety: Real-time detection of personal protective equipment // \textit{Automation in Construction}. 2020. Vol. 112. Art. 103085. \href{https://doi.org/10.1016/j.autcon.2020.103085}{DOI 10.1016/j.autcon.2020.103085}.
+Nath, N. D. Deep learning for site safety: Real-time detection of personal protective equipment / N. D. Nath, A. H. Behzadan, S. G. Paal // \textit{Automation in Construction}. – 2020. – Vol. 112. – Art. 103085. – \href{https://doi.org/10.1016/j.autcon.2020.103085}{DOI 10.1016/j.autcon.2020.103085}.
 
 \bibitem{yuryev2025}
 Юрьев, С. С. Применение компьютерного зрения для автоматического контроля средств индивидуальной защиты / С. С. Юрьев, Г. В. Газя // \textit{Вестник науки}. 2025. Т. 4, № 6 (87). С. 2027–2033. \href{https://cyberleninka.ru/article/n/primenenie-kompyuternogo-zreniya-dlya-avtomaticheskogo-kontrolya-sredstv-individualnoy-zaschity/pdf}{Текст статьи}.
@@ -419,19 +433,19 @@ Nath N. D., Behzadan A. H., Paal S. G. Deep learning for site safety: Real-time 
 Филичкин, С. А. Применение нейронной сети YOLOv5 для распознавания наличия средств индивидуальной защиты / С. А. Филичкин, С. В. Вологдин // \textit{Интеллектуальные системы в производстве}. 2022. Т. 20, № 2. С. 61–67. \href{https://doi.org/10.22213/2410-9304-2022-2-61-67}{DOI 10.22213/2410-9304-2022-2-61-67}.
 
 \bibitem{ahmad2024}
-Ahmad H. M., Rahimi A. SH17: A dataset for human safety and personal protective equipment detection in manufacturing industry // \textit{Journal of Safety Science and Resilience}. 2025. Vol. 6, no. 2. P. 175–185. \href{https://doi.org/10.1016/j.jnlssr.2024.09.002}{DOI 10.1016/j.jnlssr.2024.09.002}.
+Ahmad, H. M. SH17: A dataset for human safety and personal protective equipment detection in manufacturing industry / H. M. Ahmad, A. Rahimi // \textit{Journal of Safety Science and Resilience}. – 2025. – Vol. 6, no. 2. – P. 175–185. – \href{https://doi.org/10.1016/j.jnlssr.2024.09.002}{DOI 10.1016/j.jnlssr.2024.09.002}.
 
 \bibitem{fang2018}
-Fang Q., Li H., Luo X., Ding L., Luo H., Rose T. M., An W. Detecting non-hardhat-use by a deep learning method from far-field surveillance videos // \textit{Automation in Construction}. 2018. Vol. 85. P. 1–9. \href{https://doi.org/10.1016/j.autcon.2017.09.018}{DOI 10.1016/j.autcon.2017.09.018}.
+Fang, Q. Detecting non-hardhat-use by a deep learning method from far-field surveillance videos / Q. Fang, H. Li, X. Luo, L. Ding, H. Luo, T. M. Rose, W. An // \textit{Automation in Construction}. – 2018. – Vol. 85. – P. 1–9. – \href{https://doi.org/10.1016/j.autcon.2017.09.018}{DOI 10.1016/j.autcon.2017.09.018}.
 
 \bibitem{delhi2020}
-Delhi V. S. K., Sankarlal R., Thomas A. Detection of personal protective equipment (PPE) compliance on construction site using computer vision based deep learning techniques // \textit{Frontiers in Built Environment}. 2020. Vol. 6. Art. 136. \href{https://doi.org/10.3389/fbuil.2020.00136}{DOI 10.3389/fbuil.2020.00136}.
+Delhi, V. S. K. Detection of personal protective equipment (PPE) compliance on construction site using computer vision based deep learning techniques / V. S. K. Delhi, R. Sankarlal, A. Thomas // \textit{Frontiers in Built Environment}. – 2020. – Vol. 6. – Art. 136. – \href{https://doi.org/10.3389/fbuil.2020.00136}{DOI 10.3389/fbuil.2020.00136}.
 
 \bibitem{xiong2021}
-Xiong R., Tang P. Pose guided anchoring for detecting proper use of personal protective equipment // \textit{Automation in Construction}. 2021. Vol. 130. Art. 103828. \href{https://doi.org/10.1016/j.autcon.2021.103828}{DOI 10.1016/j.autcon.2021.103828}.
+Xiong, R. Pose guided anchoring for detecting proper use of personal protective equipment / R. Xiong, P. Tang // \textit{Automation in Construction}. – 2021. – Vol. 130. – Art. 103828. – \href{https://doi.org/10.1016/j.autcon.2021.103828}{DOI 10.1016/j.autcon.2021.103828}.
 
 \bibitem{lopez2025}
-López L., Suárez-Ramírez J., Alemán-Flores M., Monzón N. Automated PPE compliance monitoring in industrial environments using deep learning-based detection and pose estimation // \textit{Automation in Construction}. 2025. Vol. 176. Art. 106231. \href{https://doi.org/10.1016/j.autcon.2025.106231}{DOI 10.1016/j.autcon.2025.106231}.
+López, L. Automated PPE compliance monitoring in industrial environments using deep learning-based detection and pose estimation / L. López, J. Suárez-Ramírez, M. Alemán-Flores, N. Monzón // \textit{Automation in Construction}. – 2025. – Vol. 176. – Art. 106231. – \href{https://doi.org/10.1016/j.autcon.2025.106231}{DOI 10.1016/j.autcon.2025.106231}.
 
 \bibitem{severin2026}
 Северин, Я. А. Исследование возможности распознавания использования мобильного телефона человеком на изображении с применением моделей детекции объектов (YOLO) / Я. А. Северин, Н. Е. Солдатова // \textit{Искусственный интеллект в промышленных, коммерческих, медицинских и финансовых приложениях} : Сборник статей научно-технологического семинара кафедры «Инженерной кибернетики», Москва, 26 декабря 2025 года. Выпуск 5. – Москва: Национальный исследовательский технологический университет «МИСИС», 2026. – С. 104–109. – \href{https://misis.ru/files/-/41f69c37b68def41ea566922c56b898e/kik_2025_2.pdf#page=105}{Текст статьи}.
@@ -440,31 +454,31 @@ López L., Suárez-Ramírez J., Alemán-Flores M., Monzón N. Automated PPE comp
 Личко, Д. А. Распознавание поз нескольких объектов на изображении с использованием real-time моделей / Д. А. Личко, Д. А. Рамзайцев // \textit{Искусственный интеллект в промышленных, коммерческих, медицинских и финансовых приложениях} : Сборник статей научно-технологического семинара кафедры «Инженерной кибернетики», Москва, 30–31 мая 2024 года. Выпуск 2. – Москва: Национальный исследовательский технологический университет «МИСИС», 2024. – С. 111–115. – \href{https://misis.ru/files/-/7914c2bff86d1a41832cf9bc14e3de9b/kik_2024_1.pdf#page=112}{Текст статьи}.
 
 \bibitem{li2023}
-Li F., Chen Y., Hu M., Luo M., Wang G. Helmet-Wearing Tracking Detection Based on StrongSORT // \textit{Sensors}. 2023. Vol. 23, no. 3. Art. 1682. \href{https://doi.org/10.3390/s23031682}{DOI 10.3390/s23031682}.
+Li, F. Helmet-Wearing Tracking Detection Based on StrongSORT / F. Li, Y. Chen, M. Hu, M. Luo, G. Wang // \textit{Sensors}. – 2023. – Vol. 23, no. 3. – Art. 1682. – \href{https://doi.org/10.3390/s23031682}{DOI 10.3390/s23031682}.
 
 \bibitem{zhang2025helmet}
-Zhang Y., Huang S., Qin J., Li X., Zhang Z., Fan Q., Tan Q. Detection of helmet use among construction workers via helmet-head region matching and state tracking // \textit{Automation in Construction}. 2025. Vol. 171. Art. 105987. \href{https://doi.org/10.1016/j.autcon.2025.105987}{DOI 10.1016/j.autcon.2025.105987}.
+Zhang, Y. Detection of helmet use among construction workers via helmet-head region matching and state tracking / Y. Zhang, S. Huang, J. Qin, X. Li, Z. Zhang, Q. Fan, Q. Tan // \textit{Automation in Construction}. – 2025. – Vol. 171. – Art. 105987. – \href{https://doi.org/10.1016/j.autcon.2025.105987}{DOI 10.1016/j.autcon.2025.105987}.
 
 \bibitem{zhou2025}
-Zhou X., Jia X., Bai J., Lv X., Lv D., Zhang G. Optimizing helmet use detection in construction sites via fuzzy logic-based state tracking // \textit{Sensors}. 2025. Vol. 25, no. 20. Art. 6487. \href{https://doi.org/10.3390/s25206487}{DOI 10.3390/s25206487}.
+Zhou, X. Optimizing helmet use detection in construction sites via fuzzy logic-based state tracking / X. Zhou, X. Jia, J. Bai, X. Lv, D. Lv, G. Zhang // \textit{Sensors}. – 2025. – Vol. 25, no. 20. – Art. 6487. – \href{https://doi.org/10.3390/s25206487}{DOI 10.3390/s25206487}.
 
 \bibitem{construction_ppe}
 Ultralytics. \textit{Construction-PPE} [датасет]. – 2025. – Версия с 11 классами и отдельными обучающей, валидационной и тестовой выборками. – URL: \url{https://universe.roboflow.com/ds-workspace-2kbh5/construction-ppe-unha4-ygsqr/dataset/1} (дата обращения: 13.12.2026). – \href{https://github.com/ultralytics/ultralytics/blob/v8.3.197/docs/en/datasets/detect/construction-ppe.md}{Описание версии в релизе Ultralytics v8.3.197}.
 
 \bibitem{oquab2024}
-Oquab M., Darcet T., Moutakanni T., et al. DINOv2: Learning Robust Visual Features without Supervision // \textit{Transactions on Machine Learning Research}. 2024. \href{https://openreview.net/pdf/e00d5b694b7463511c0c840099de47596874ff2d.pdf}{Опубликованная версия}.
+Oquab, M. DINOv2: Learning Robust Visual Features without Supervision / M. Oquab, T. Darcet, T. Moutakanni [et al.] // \textit{Transactions on Machine Learning Research}. – 2024. – \href{https://openreview.net/pdf/e00d5b694b7463511c0c840099de47596874ff2d.pdf}{Опубликованная версия}.
 
 \bibitem{sh17_dataset}
 Ahmad, H. M. SH17 Dataset for PPE Detection / H. M. Ahmad // \textit{Kaggle} [датасет]. – 2024. – URL: \url{https://www.kaggle.com/datasets/mugheesahmad/sh17-dataset-for-ppe-detection} (дата обращения: 13.12.2026).
 
 \bibitem{lin2014coco}
-Lin T.-Y., Maire M., Belongie S., Hays J., Perona P., Ramanan D., Dollár P., Zitnick C. L. Microsoft COCO: Common Objects in Context // \textit{Computer Vision – ECCV 2014}. Springer, 2014. P. 740–755. \href{https://doi.org/10.1007/978-3-319-10602-1_48}{DOI 10.1007/978-3-319-10602-1\_48}.
+Lin, T.-Y. Microsoft COCO: Common Objects in Context / T.-Y. Lin, M. Maire, S. Belongie, J. Hays, P. Perona, D. Ramanan, P. Dollár, C. L. Zitnick // \textit{Computer Vision – ECCV 2014}. – Springer, 2014. – P. 740–755. – \href{https://doi.org/10.1007/978-3-319-10602-1_48}{DOI 10.1007/978-3-319-10602-1\_48}.
 
 \bibitem{rtdetr2024}
-Zhao Y., Lv W., Xu S., Wei J., Wang G., Dang Q., Liu Y., Chen J. DETRs Beat YOLOs on Real-time Object Detection // \textit{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}. 2024. P. 16965–16974. \href{https://openaccess.thecvf.com/content/CVPR2024/papers/Zhao_DETRs_Beat_YOLOs_on_Real-time_Object_Detection_CVPR_2024_paper.pdf}{Публикация CVPR}.
+Zhao, Y. DETRs Beat YOLOs on Real-time Object Detection / Y. Zhao, W. Lv, S. Xu, J. Wei, G. Wang, Q. Dang, Y. Liu, J. Chen // \textit{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}. – 2024. – P. 16965–16974. – \href{https://openaccess.thecvf.com/content/CVPR2024/papers/Zhao_DETRs_Beat_YOLOs_on_Real-time_Object_Detection_CVPR_2024_paper.pdf}{Публикация CVPR}.
 
 \bibitem{zhang2022}
-Zhang Y., Sun P., Jiang Y., Yu D., Weng F., Yuan Z., Luo P., Liu W., Wang X. ByteTrack: Multi-Object Tracking by Associating Every Detection Box // \textit{Computer Vision – ECCV 2022}. Springer, 2022. P. 1–21. \href{https://doi.org/10.1007/978-3-031-20047-2_1}{DOI 10.1007/978-3-031-20047-2\_1}.
+Zhang, Y. ByteTrack: Multi-Object Tracking by Associating Every Detection Box / Y. Zhang, P. Sun, Y. Jiang, D. Yu, F. Weng, Z. Yuan, P. Luo, W. Liu, X. Wang // \textit{Computer Vision – ECCV 2022}. – Springer, 2022. – P. 1–21. – \href{https://doi.org/10.1007/978-3-031-20047-2_1}{DOI 10.1007/978-3-031-20047-2\_1}.
 
 \bibitem{project_code}
 Контроль средств индивидуальной защиты на строительных площадках [исходный код] // GitHub. – URL: \url{https://github.com/Mariiiiiiiia/detection_at_the_construction_site} (дата обращения: 14.12.2026).
